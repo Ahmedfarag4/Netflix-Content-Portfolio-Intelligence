@@ -1,0 +1,35 @@
+name: Dashboard keep alive
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dashboard-keep-alive
+  cancel-in-progress: false
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Install browser
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Verify dashboard loads
+        run: |
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page()
+              page.goto("https://netflix-content-portfolio.streamlit.app/", wait_until="domcontentloaded", timeout=90000)
+              page.get_by_text("Total Titles", exact=True).first.wait_for(state="visible", timeout=120000)
+              print("Dashboard metric visible")
+              browser.close()
+          PY
