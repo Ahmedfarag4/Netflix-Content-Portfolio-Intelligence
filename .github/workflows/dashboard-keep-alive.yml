@@ -21,15 +21,65 @@ jobs:
         run: |
           python -m pip install playwright
           python -m playwright install --with-deps chromium
-      - name: Verify dashboard loads
+
+      - name: Wake and verify dashboard
         run: |
           python - <<'PY'
+          import time
+          from pathlib import Path
           from playwright.sync_api import sync_playwright
+
+          URL = "https://netflix-content-portfolio.streamlit.app/"
           with sync_playwright() as p:
               browser = p.chromium.launch()
               page = browser.new_page()
-              page.goto("https://netflix-content-portfolio.streamlit.app/", wait_until="domcontentloaded", timeout=90000)
-              page.get_by_text("Total Titles", exact=True).first.wait_for(state="visible", timeout=120000)
-              print("Dashboard metric visible")
-              browser.close()
+              try:
+                  response = page.goto(URL, wait_until="domcontentloaded", timeout=90000)
+                  print(f"Initial HTTP status: {response.status if response else 'unknown'}", flush=True)
+
+                  deadline = time.monotonic() + 180
+                  wake_clicked = False
+
+                  while time.monotonic() < deadline:
+                      metric = page.get_by_text("Total Titles", exact=True).first
+                      if metric.is_visible():
+                          print("Dashboard metric visible; app is ready.", flush=True)
+                          break
+
+                      if not wake_clicked:
+                          for label in (
+                              "Yes, get this app back up!",
+                              "Get this app back up",
+                              "Wake up",
+                          ):
+                              button = page.get_by_role("button", name=label, exact=False).first
+                              if button.is_visible():
+                                  print(f"Clicking wake button: {label}", flush=True)
+                                  button.click(timeout=10000)
+                                  wake_clicked = True
+                                  break
+
+                      page.wait_for_timeout(5000)
+                  else:
+                      raise RuntimeError(
+                          "Dashboard metric did not appear after 180s. "
+                          f"Final URL: {page.url}; title: {page.title()}"
+                      )
+              except Exception:
+                  print(f"Failure URL: {page.url}", flush=True)
+                  print(f"Page title: {page.title()}", flush=True)
+                  print(f"Page text (first 1500 chars): {page.locator('body').inner_text(timeout=5000)[:1500]}", flush=True)
+                  Path("dashboard-diagnostics").mkdir(exist_ok=True)
+                  page.screenshot(path="dashboard-diagnostics/failure.png", full_page=True, timeout=10000)
+                  raise
+              finally:
+                  browser.close()
           PY
+
+      - name: Upload failure screenshot
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-keep-alive-failure
+          path: dashboard-diagnostics/failure.png
+          if-no-files-found: ignore
