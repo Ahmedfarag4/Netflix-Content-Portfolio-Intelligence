@@ -41,7 +41,7 @@ jobs:
                   wake_clicked = False
 
                   while time.monotonic() < deadline:
-                      metric = page.get_by_text("Total Titles", exact=True).first
+                      metric = page.locator('[data-testid="stMetric"]').filter(has_text="Total Titles").first
                       if metric.is_visible():
                           print("Dashboard metric visible; app is ready.", flush=True)
                           break
