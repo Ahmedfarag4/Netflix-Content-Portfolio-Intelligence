@@ -41,9 +41,14 @@ jobs:
                   wake_clicked = False
 
                   while time.monotonic() < deadline:
-                      metric = page.locator('[data-testid="stMetric"]').filter(has_text="Total Titles").first
-                      if metric.is_visible():
-                          print("Dashboard metric visible; app is ready.", flush=True)
+                      metric_visible = False
+                      for frame in page.frames:
+                          if frame.get_by_text("Total Titles", exact=True).first.is_visible():
+                              print(f"Dashboard metric visible in frame: {frame.url}", flush=True)
+                              metric_visible = True
+                              break
+                      if metric_visible:
+                          print("Dashboard is ready.", flush=True)
                           break
 
                       if not wake_clicked:
@@ -68,7 +73,11 @@ jobs:
               except Exception:
                   print(f"Failure URL: {page.url}", flush=True)
                   print(f"Page title: {page.title()}", flush=True)
-                  print(f"Page text (first 1500 chars): {page.locator('body').inner_text(timeout=5000)[:1500]}", flush=True)
+                  for frame in page.frames:
+                      try:
+                          print(f"Frame URL: {frame.url}; visible text: {frame.locator('body').inner_text(timeout=5000)[:1500]}", flush=True)
+                      except Exception as frame_error:
+                          print(f"Frame diagnostic failed: {frame_error}", flush=True)
                   Path("dashboard-diagnostics").mkdir(exist_ok=True)
                   page.screenshot(path="dashboard-diagnostics/failure.png", full_page=True, timeout=10000)
                   raise
